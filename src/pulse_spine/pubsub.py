@@ -65,7 +65,10 @@ def format_sse(data: str, *, event: str | None = None, event_id: str | None = No
 
 def build_ws_accept_key(sec_websocket_key: str) -> str:
     """Compute the RFC 6455 `Sec-WebSocket-Accept` header value."""
-    digest = hashlib.sha1((sec_websocket_key.strip() + _WS_GUID).encode("ascii")).digest()
+    digest = hashlib.sha1(
+        (sec_websocket_key.strip() + _WS_GUID).encode("ascii"),
+        usedforsecurity=False,
+    ).digest()
     return base64.b64encode(digest).decode("ascii")
 
 

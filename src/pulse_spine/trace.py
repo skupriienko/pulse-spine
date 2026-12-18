@@ -19,9 +19,7 @@ _HEX16_RE = re.compile(r"^[0-9a-f]{16}$")
 _current_trace_id: contextvars.ContextVar[str] = contextvars.ContextVar(
     "pulse_trace_id", default=""
 )
-_current_span_id: contextvars.ContextVar[str] = contextvars.ContextVar(
-    "pulse_span_id", default=""
-)
+_current_span_id: contextvars.ContextVar[str] = contextvars.ContextVar("pulse_span_id", default="")
 
 
 def new_trace_id() -> str:
