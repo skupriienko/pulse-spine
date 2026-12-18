@@ -36,7 +36,7 @@ def test_log_lifecycle_redaction_rotation_and_prune(tmp_path: Path) -> None:
     with trace_scope() as ctx:
         r1 = logs.write(
             "app",
-            "login alice@example.com with REDACTED_AWS_KEY",
+            "login alice@example.com with " + "AKIA" + "1234567890ABCDEF",
             fields={"password": "hunter2", "ip": "10.0.0.1"},
         )
         assert r1["trace_id"] == ctx.trace_id
