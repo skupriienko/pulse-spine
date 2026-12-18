@@ -8,10 +8,10 @@ version = "1.0.0"
 description = "Zero-daemon hybrid event broker (SQLite WAL + DLQ + asyncio SSE/WebSocket pub/sub) and correlated W3C trace_id JSONL log lifecycle engine with PII-redacted gzip rotation."
 readme = "README.md"
 authors = [
-  { name = "Serhii Kupriienko", email = "skupriienko@users.noreply.github.com" }
+  { name = "Serhii Kupriienko", email = "61395455+skupriienko@users.noreply.github.com" }
 ]
 maintainers = [
-  { name = "Serhii Kupriienko", email = "skupriienko@users.noreply.github.com" }
+  { name = "Serhii Kupriienko", email = "61395455+skupriienko@users.noreply.github.com" }
 ]
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -81,3 +81,6 @@ python_version = "3.11"
 strict = true
 warn_return_any = true
 warn_unused_configs = true
+
+[tool.mutmut]
+paths_to_mutate = ["src/pulse_spine"]
