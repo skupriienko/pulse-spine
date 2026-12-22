@@ -29,7 +29,7 @@ from pulse_spine import EventSpine, LogLifecycle, trace_scope
 
 with trace_scope() as ctx:
     spine = EventSpine(Path("events.db"))
-    rec = spine.publish("jobs", {"task": "index", "api_key": "REDACTED_API_KEY"})
+    rec = spine.publish("jobs", {"task": "index", "api_key": "sk-" + "0" * 24})
     logs = LogLifecycle(Path("logs"))
     logs.write("app", "job_queued", fields={"event_id": rec.id})
     print("trace_id:", ctx.trace_id)

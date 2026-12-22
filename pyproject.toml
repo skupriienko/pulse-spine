@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pulse-spine"
-version = "1.0.0"
+version = "1.0.1"
 description = "Zero-daemon hybrid event broker (SQLite WAL + DLQ + asyncio SSE/WebSocket pub/sub) and correlated W3C trace_id JSONL log lifecycle engine with PII-redacted gzip rotation."
 readme = "README.md"
 authors = [
@@ -34,8 +34,10 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Topic :: Software Development :: Libraries :: Python Modules",
-  "Topic :: System :: Logging"
+  "Topic :: System :: Logging",
+  "Typing :: Typed"
 ]
 dependencies = []
 
@@ -45,7 +47,9 @@ dev = [
   "pytest-cov>=5.0.0",
   "hypothesis>=6.100.0",
   "ruff>=0.11.0",
-  "mypy>=1.14.0"
+  "mypy>=1.14.0",
+  "build>=1.2.0",
+  "twine>=5.0.0"
 ]
 
 [project.scripts]
@@ -61,7 +65,7 @@ Issues = "https://github.com/skupriienko/pulse-spine/issues"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"*" = ["py.typed"]
+pulse_spine = ["py.typed"]
 
 [tool.pytest.ini_options]
 minversion = "8.0"

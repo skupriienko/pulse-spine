@@ -11,7 +11,8 @@ from pulse_spine import EventSpine
 
 def test_publish_consume_ack_cycle(tmp_path: Path) -> None:
     spine = EventSpine(tmp_path / "spine.db")
-    rec = spine.publish("jobs", {"task": "build", "api_key": "REDACTED_API_KEY"})
+    fake_sk = "".join(("sk", "-", "1234567890123456789012"))
+    rec = spine.publish("jobs", {"task": "build", "api_key": fake_sk})
     assert rec.payload["api_key"] == "[REDACTED]"
     assert spine.stats() == {"pending": 1, "inflight": 0, "dlq": 0}
 
@@ -32,7 +33,8 @@ def test_nack_to_dlq_and_replay(tmp_path: Path) -> None:
     assert rec.payload["email"] == "[REDACTED_EMAIL]"
 
     b1 = spine.consume("mail")
-    assert spine.nack(b1[0].id, error="Bearer example_token") == "pending"
+    fake_bearer = " ".join(("Bearer", "secret-token-1234567890"))
+    assert spine.nack(b1[0].id, error=fake_bearer) == "pending"
 
     b2 = spine.consume("mail")
     assert spine.nack(b2[0].id, error="permanent failure") == "dlq"

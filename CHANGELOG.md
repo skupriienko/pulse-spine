@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.1] - 2026-12-22
+
+- Add Python 3.14 and Typing :: Typed classifiers, explicit pulse_spine py.typed package-data, build/twine dev extras, and synchronize version 1.0.1.
+
 ## [1.0.0] - 2026-12-18
 
 ### Added

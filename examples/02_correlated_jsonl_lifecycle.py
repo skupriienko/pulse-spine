@@ -15,7 +15,7 @@ def main() -> None:
             logs.write(
                 "api",
                 "user_login",
-                fields={"email": "dev@example.org", "token": "REDACTED_GH_TOKEN"},
+                fields={"email": "bob@example.com", "token": "ghp_" + "0" * 26},
             )
             rotated = logs.rotate("api", force=True)
             records = logs.query("api", trace_id=ctx.trace_id, include_archives=True)
