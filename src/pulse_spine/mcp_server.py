@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -89,7 +91,7 @@ def handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "pulse-spine-mcp", "version": "1.0.0"},
+                "serverInfo": {"name": "pulse-spine-mcp", "version": "1.0.1"},
             },
         }
 
@@ -166,7 +168,13 @@ def handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def main() -> int:
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="pulse-spine-mcp",
+        description="Stdio JSON-RPC 2.0 MCP server for pulse-spine.",
+    )
+    parser.add_argument("--version", action="version", version="pulse-spine-mcp 1.0.1")
+    parser.parse_args(argv)
     for line in sys.stdin:
         raw = line.strip()
         if not raw:
