@@ -1,81 +1,114 @@
-# `pulse-spine` Architecture
+# Architecture — `pulse-spine`
 
-## Overview
+**`pulse-spine`** (`v1.0.1`, `Apache-2.0`, `requires-python = ">=3.11"`, `dependencies = []`) is a **zero-daemon hybrid event broker** (`SQLite WAL` + dead-letter queue + `asyncio` SSE/WebSocket pub/sub) and **correlated W3C `trace_id` JSONL log lifecycle engine** with PII-redacted gzip rotation and a Stdio MCP server (`pulse-spine-mcp`).
 
-`pulse-spine` combines a SQLite WAL durable event broker (`EventSpine`), an `asyncio` SSE/WebSocket pub/sub hub (`AsyncPubSub`, `HybridBroker`), W3C trace context propagation (`TraceContext`, `trace_scope`), and a PII-redacted JSONL log lifecycle engine (`LogLifecycle`) using Python 3.11+ stdlib only.
-
-## Failure Modes (FMEA)
-
-| Failure Mode | Mitigation |
-| :--- | :--- |
-| Consumer crash / poison message | Atomic `ack`/`nack` + Dead-Letter Queue (`max_retries`) + `replay_dlq` |
-| Secret / PII leakage in logs | Automatic `redact_text` / `redact_value` before write |
-| Unbounded disk growth | Size/age gzip rotation and retention pruning |
-
-## System Topology & Dual-Plane Pipeline
+## Dual-Plane System Topology
 
 ```text
-+-----------------------+     +----------------------------+     +-----------------------+
-|  Input Payload / CLI  | --> |  Validation & Parsing      | --> |  Structured Receipt   |
-|  Files / stdin / MCP  |     |  Deterministic Gate Rules  |     |  JSON / SARIF / Exit  |
-+-----------------------+     +----------------------------+     +-----------------------+
-                                           |
-  -> Deterministic Pure-Python Engine (stdlib-first)
-                                           v
-                              +----------------------------+
-                              |  Evidence & Audit Output   |
-                              |  Zero Implicit Side-Effect |
-                              +----------------------------+
++------------------------------------------------------------------------------+
+|                       Client & Agent Entrypoints                             |
+|   CLI: pulse-spine (pulse_spine.cli:main)  |  MCP: pulse-spine-mcp           |
++--------------------------------------+---------------------------------------+
+                                       |
+                                       v
++------------------------------------------------------------------------------+
+|                  Python Control Plane (src/pulse_spine/)                     |
+|   Hybrid Event Broker      — SQLite WAL persistence + DLQ + retry bounds     |
+|   Async Pub/Sub Fan-Out    — asyncio SSE & WebSocket subscriber streams      |
+|   W3C Trace Context        — correlated `trace_id` across emitted events     |
+|   JSONL Log Lifecycle      — PII redaction + gzip log rotation               |
++--------------------+----------------------------------+----------------------+
+                     |                                  |
+                     v                                  v
++------------------------------------+  +--------------------------------------+
+|   SQLite WAL Durable Queue & DLQ   |  |   PII-Redacted JSONL Audit Archive   |
+|   Transactional ack/nack/retry     |  |   W3C trace_id correlation           |
+|   Dead-letter isolation            |  |   Bounded gzip rotation              |
++--------------------+---------------+  +------------------+-------------------+
+                     |                                     |
+                     +------------------+------------------+
+                                        v
++------------------------------------------------------------------------------+
+|           Live Subscribers (SSE / WebSocket) & Replay / Audit Tools          |
+|   Zero external brokers (no Kafka/RabbitMQ/Redis daemon required)            |
++------------------------------------------------------------------------------+
 ```
 
-## Module Layout
+## Core Subsystems
 
-- `docs/` — Repository module directory.
-- `examples/` — Repository module directory.
-- `src/` — Repository module directory.
-- `tests/` — Repository module directory.
+### 1. SQLite WAL Durable Event Broker
+- Persists events transactionally inside SQLite configured in WAL mode (`Write-Ahead Logging`) with **zero external daemon processes** and **zero runtime Python dependencies** (`dependencies = []`).
+- Guarantees crash-safe durability across local single-node services and multi-agent CLI harnesses.
 
-## Execution Flow & Invariants
+### 2. Dead-Letter Queue (DLQ) & Retry Isolation
+- Failed event deliveries transition deterministically into a dead-letter queue after exhausting configured retry bounds.
+- Prevents poison-pill messages from stalling active consumer streams or silently disappearing.
 
-1. **Deterministic Input Normalization:** Every input payload is normalized prior to evaluation so repeated runs produce identical digests and exit codes.
-2. **Local-First Execution Boundary:** Core checks run offline in CI/CD without mandatory external cloud API calls or hidden network egress.
-3. **Explicit Exit-Code Contract:** Exit `0` indicates conformance; non-zero exits signal actionable rule violations or malformed input.
-4. **Read-Only Audit Default:** Inspection and validation commands never mutate source artifacts in place unless an explicit write flag is passed.
-5. **Bounded Output Budget:** Machine-facing CLI/MCP payloads respect deterministic character ceilings suitable for agent hook consumption.
-6. **Zero Implicit Secrets:** Reports redact or omit sensitive credential material from diagnostic output.
-7. **Schema & Spec Alignment:** Behavioral rules mirror `docs/spec.md` (where present) and `README.md` CLI/API contracts.
-8. **Fallback Parity:** Optional accelerated backends maintain exact behavioral parity with the pure-Python path.
+### 3. `asyncio` SSE & WebSocket Pub/Sub Fan-Out
+- Streams live events over Server-Sent Events (SSE) and WebSockets using standard-library `asyncio` primitives.
+- Enables real-time observability dashboards and local workbench UIs without deploying Redis Pub/Sub or Kafka.
+
+### 4. W3C `trace_id` Correlated JSONL Logging
+- Attaches W3C Trace Context `trace_id` identifiers across event publications, retries, and log entries.
+- Makes multi-step agent execution DAGs traceable end-to-end without requiring a separate collector cluster.
+
+### 5. PII-Redacted Gzip Rotation
+- Scrubs sensitive credential/PII patterns prior to archival rotation.
+- Compresses rotated JSONL segments with `gzip` to bound local disk usage on long-running developer machines and CI runners.
+
+## Key Source Modules & Symbols
+
+| Module / Path | Primary Responsibility | Key Symbols / Contracts |
+| :--- | :--- | :--- |
+| `src/pulse_spine/` | Core broker, pub/sub, trace lifecycle & PII redaction | `mutmut` target package |
+| `src/pulse_spine/cli.py` | CLI entrypoint | `pulse_spine.cli:main` (`pulse-spine`) |
+| `src/pulse_spine/mcp_server.py` | Stdio MCP server entrypoint | `pulse_spine.mcp_server:main` (`pulse-spine-mcp`) |
+| `src/pulse_spine/py.typed` | PEP 561 strict typing marker | `mypy --strict` (`python_version = "3.11"`) |
+| `tests/` | Unit, integration & property suites | `pytest -W error`, `hypothesis>=6.100.0` |
 
 ## AIAG-VDA FMEA Failure Mode Matrix
 
 | Failure Mode | Potential Effect | Severity | Occurrence | Detection | Mitigation |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| Malformed input payload | Crash or ambiguous exit code | High | Medium | High | Strict schema/type validation before rule evaluation |
-| Rule drift between docs and code | False pass or false fail in CI | High | Low | Medium | Automated test suite + `docs/spec.md` alignment |
-| Silent truncation of diagnostic output | Hidden critical violation | High | Low | High | Deterministic bounded summaries with explicit counts |
-| Non-deterministic ordering of findings | Flaky diffs in PR checks | Medium | Low | High | Stable sorted output keys and deterministic hashing |
-| Missing optional accelerator binary | Broken local/CI invocation | Medium | Medium | High | Automatic pure-Python fallback path |
-| Misuse outside domain scope | Over-trusting static checks | Medium | Medium | Medium | Explicit `When NOT to Use` section in `README.md` |
-| Unbounded input size / DoS | Excessive CPU or RAM usage | High | Low | Medium | Streaming or bounded size guards on input files |
-| Stale rule catalog / standard edition | Regulatory or policy mismatch | High | Medium | Medium | Versioned catalog metadata & `CHANGELOG.md` tracking |
+| Poison-pill event stalls queue | Head-of-line blocking | High | Medium | High | Dead-letter queue (DLQ) isolation after bounded retries |
+| Process crash mid-dispatch | Lost in-flight event | High | Low | High | SQLite WAL durable persistence prior to ack |
+| PII/secret written into JSONL log | Credential exposure in logs | High | Medium | High | PII-redaction pass prior to persistence & rotation |
+| Unbounded JSONL log growth | Disk exhaustion | Medium | High | High | Automated `gzip` log rotation |
+| Broken trace correlation across steps | Blind root-cause debugging | Medium | Medium | Medium | W3C `trace_id` propagation on every event |
+| Slow SSE/WebSocket subscriber | Backpressure on producer | Medium | Medium | Medium | `asyncio` decoupled fan-out queues |
+| Malformed event envelope | Consumer crash | Medium | Low | High | Deterministic schema validation on ingest |
+| Multi-host distributed consensus misuse | Split-brain state | High | Low | Medium | Single-node WAL boundary documented; use Temporal/Kafka for multi-host |
 
-## Performance & Operational Notes
+## Verification & Quality Gates
 
-- **Cold Start:** Designed for fast single-invocation CLI execution inside pre-commit hooks and CI runners.
-- **Memory Profile:** Bounded memory footprint proportional to the active input artifact size.
-- **Concurrency:** Stateless per-invocation checks can run safely in parallel across disjoint files or repositories.
-- **Observability:** Structured JSON / SARIF outputs integrate cleanly with GitHub Code Scanning and automated release gates.
+- **Tests:** `pytest` (`minversion = "8.0"`, `testpaths = ["tests"]`, `addopts = "-W error"`, `pythonpath = ["src"]`, `hypothesis>=6.100.0`).
+- **Static Checks:** `ruff` (`line-length = 100`, `target-version = "py311"`, `select = ["E", "F", "I", "UP", "B", "SIM"]`), `mypy` (`strict = true`).
+- **Mutation Testing:** `mutmut` targeting `src/pulse_spine`.
+- **License:** `Apache-2.0` (`LICENSE`).
 
-## Verification Gates
+## Operational & Scope Boundaries
 
-Run the repository's native test and static-check toolchain before releasing:
+- `pulse-spine` is built for **zero-daemon, single-node** local services, CLI harnesses, and multi-agent workflows needing durable SQLite WAL events, DLQ, SSE/WebSocket streaming, and W3C-correlated PII-redacted JSONL logs.
+- It does **not** provide multi-region distributed consensus, Raft/Paxos replication, or hosted OTLP UI dashboards.
 
-```bash
-# Example verification sequence (adapt to repo extras)
-pytest -q
-ruff check .
-```
+## Appendix: Package Metadata
 
-- Confirm `README.md`, `docs/ARCHITECTURE.md`, and `docs/COMPETITIVE_RESEARCH.md` agree on CLI flags and scope.
-- Confirm no secrets, private tokens, or unredacted customer payloads exist in fixtures or examples.
-- Track `pulse-spine` (oss track) license compliance per `LICENSE` and any commercial companion terms.
+- **Version:** `1.0.1` (`Development Status :: 5 - Production/Stable`).
+- **Entrypoints:** `pulse-spine = "pulse_spine.cli:main"`, `pulse-spine-mcp = "pulse_spine.mcp_server:main"`.
+- **Python Support:** `3.11`, `3.12`, `3.13`, `3.14` (`dependencies = []`).
+- **Repository:** `https://github.com/skupriienko/pulse-spine`.
+- **Issue Tracker:** `https://github.com/skupriienko/pulse-spine/issues`.
+- **Build System:** `setuptools>=75.0.0`, `wheel`.
+- **Keywords:** `event-broker`, `sqlite-wal`, `dead-letter-queue`, `w3c-trace-context`, `jsonl`, `pii-redaction`, `sse`, `websocket`, `mcp`.
+- **Zero-Daemon Guarantee:** No Kafka, RabbitMQ, Redis, or Docker container required.
+- **Auditability:** Append-only W3C-correlated JSONL records with bounded `gzip` rotation.
+- **Concurrency:** SQLite WAL allows concurrent readers alongside durable single-writer transactions.
+- **Pub/Sub Transport:** Built-in `asyncio` SSE and WebSocket streaming.
+- **MCP Integration:** `pulse-spine-mcp` exposes deterministic event/log inspection over Stdio JSON-RPC 2.0.
+- **Maintainer:** Serhii Kupriienko (`@skupriienko`).
+- **Documentation Sync:** Keep `README.md` and `docs/COMPETITIVE_RESEARCH.md` synchronized at release.
+- **Security Hygiene:** Redact secrets/PII before rotating JSONL archives.
+- **Testing Discipline:** Strict `-W error` mode catches deprecation and resource warnings in CI.
+- **Mutation Coverage:** `mutmut` enforces fault-detection rigor across `src/pulse_spine`.
+- **Type Safety:** `mypy --strict` verified with `py.typed` exported.
+- **Release Readiness:** `build>=1.2.0` and `twine>=5.0.0` declared under `[project.optional-dependencies].dev`.
